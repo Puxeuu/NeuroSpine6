@@ -242,9 +242,17 @@ mesurar abans de moure'l.
 | `scripts/` | L'aplicació: visor del robot, finestra, pantalles i panells. |
 | `ventuno/` | El que corre al Ventuno (pont als motors i al mando). |
 | `arduino/` | Programa de l'Arduino del mando. |
+| `planols/` | Plànols mecànics en PDF del braç i del controlador mestre. |
 
 Cada fitxer explica al principi, i per blocs, què fa. La guia llarga del codi és
 a `LLEGEIXME.txt`.
+
+## Plànols
+
+A [`planols/`](planols/) hi ha els plànols del braç (D.1) i del controlador mestre
+(D.2), sense signar. S'han generat amb Claude Code a partir dels models 3D de
+SolidWorks i els ha revisat l'autor; abans de fabricar cap peça, comprova les cotes.
+Els plànols dels actuadors (D.1.1 i D.1.2) són del fabricant i no s'hi inclouen.
 
 ## Llicència i crèdits
 
