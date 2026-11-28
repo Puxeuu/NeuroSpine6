@@ -1,0 +1,64 @@
+# Configuració dels sis motors. 
+# direction diu si el motor gira en el mateix sentit que l'articulació (1) o al
+# revés (-1); zero_offset_counts és el valor de l'encoder quan l'articulació és a zero;
+# encoder_counts_per_rev són els compts per volta (65536); current_limit_mA és el límit
+# que es mostra al gràfic de corrents; default_current_mA i default_velocity_counts són
+# el corrent màxim (mA) i la velocitat amb què s'envien les ordres de posició si no se'n
+# dona una altra.
+
+baudrate: 921600
+joints:
+- joint_name: j1
+  motor_id: 1
+  gear_ratio: 101.0
+  encoder_counts_per_rev: 65536
+  direction: 1
+  zero_offset_counts: 7299
+  current_limit_mA: 5000
+  default_velocity_counts: 1000
+  default_current_mA: 4000
+- joint_name: j2
+  motor_id: 2
+  gear_ratio: 101.0
+  encoder_counts_per_rev: 65536
+  direction: 1
+  zero_offset_counts: 4504
+  current_limit_mA: 5000
+  default_velocity_counts: 1000
+  default_current_mA: 4000
+- joint_name: j3
+  motor_id: 3
+  gear_ratio: 101.0
+  encoder_counts_per_rev: 65536
+  direction: -1
+  zero_offset_counts: -301
+  current_limit_mA: 5000
+  default_velocity_counts: 1000
+  default_current_mA: 4000
+- joint_name: j4
+  motor_id: 4
+  gear_ratio: 101.0
+  encoder_counts_per_rev: 65536
+  direction: -1
+  zero_offset_counts: 700
+  current_limit_mA: 5000
+  default_velocity_counts: 1000
+  default_current_mA: 4000
+- joint_name: j5
+  motor_id: 5
+  gear_ratio: 101.0
+  encoder_counts_per_rev: 65536
+  direction: -1
+  zero_offset_counts: -19384
+  current_limit_mA: 5000
+  default_velocity_counts: 1000
+  default_current_mA: 4000
+- joint_name: j6
+  motor_id: 6
+  gear_ratio: 51.0
+  encoder_counts_per_rev: 65536
+  direction: 1
+  zero_offset_counts: 16
+  current_limit_mA: 5000
+  default_velocity_counts: 1000
+  default_current_mA: 4000

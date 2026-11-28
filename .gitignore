@@ -1,0 +1,15 @@
+venv/
+ALTRES ARXIUS/
+data/pacients/
+__pycache__/
+*.pyc
+.DS_Store
+.vscode/
+*.sldprt
+*.sldasm
+*.slddrw
+*.stl
+*.step
+*.3mf
+data/preferences.json
+ventuno/sitodrive_original/

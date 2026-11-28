@@ -1,0 +1,17 @@
+# Servei de systemd perquè el pont dels motors (motor_daemon) s'arrenqui sol al Ventuno i
+# es torni a arrencar si cau. Cal canviar el valor de --port pel nom real del convertidor
+# USB-CAN (ls /dev/serial/by-id/). Amb --failsafe none els motors mantenen l'última ordre
+# si es perd l'ordinador.
+[Unit]
+Description=NeuroSpine6 - pont dels motors (TCP 5000 -> USB-CAN)
+After=network.target
+
+[Service]
+User=arduino
+Group=dialout
+ExecStart=/home/arduino/neurospine6/ventuno/motor_daemon --port /dev/serial/by-id/CANVIA_AIXO --baud 921600 --tcp-port 5000 --ids 1,2,3,4,5,6 --failsafe none
+Restart=always
+RestartSec=1
+
+[Install]
+WantedBy=multi-user.target

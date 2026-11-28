@@ -1,0 +1,13 @@
+numpy==2.5.4
+scipy==1.18.1
+PyQt5==5.15.11
+PyQtWebEngine==5.15.7
+QtPy==2.4.3
+vtk==9.3.1
+pyvista==0.44.1
+pyvistaqt==0.11.0
+pyqtgraph==0.14.0
+SimpleITK==2.5.6
+python-fcl==0.7.0.11
+PyYAML==6.0.3
+pyserial==3.5

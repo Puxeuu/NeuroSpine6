@@ -1,0 +1,16 @@
+# Servei de systemd perquè el pont del mando (mando_bridge.py) s'arrenqui sol al Ventuno
+# i es torni a arrencar sol si cau. S'executa amb l'usuari 'arduino', que pertany al
+# grup dialout (el que dona permís per llegir ports USB-sèrie).
+[Unit]
+Description=NeuroSpine6 - pont del mando (USB-serie -> TCP 5001)
+After=network.target
+
+[Service]
+User=arduino
+Group=dialout
+ExecStart=/usr/bin/python3 /home/arduino/neurospine6/mando_bridge.py --tcp-port 5001
+Restart=always
+RestartSec=1
+
+[Install]
+WantedBy=multi-user.target

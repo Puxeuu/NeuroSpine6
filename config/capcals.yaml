@@ -1,0 +1,87 @@
+# Eines que es poden muntar a la punta del braç (capçals). default he deixat la broca.
+# Cada capçal té: nom, el dibuix (STL, a config/meshes/capcals), una
+# rotació visual, el color, tcp_offset (on queda la punta de l'eina respecte a la peça
+# on es munta, en metres) i les formes de col·lisió. En canviar de capçal, el programa
+# substitueix la peça i mou la punta (src/model/capcal_manager.py).
+
+default: broca
+
+capcals:
+
+  - nom: bola
+    mesh: meshes/capcals/bola.STL
+    visual_rpy: [0.0, 0.0, 0.0]
+    color: "#c7c7cc"
+    tcp_offset: [0.04240, 0.0, 0.0]
+    collisions:
+      - type: cylinder
+        p0: [0.0, 0.0, 0.0]
+        p1: [0.0120, 0.0, 0.0]
+        radius: 0.019375
+      - type: cylinder
+        p0: [0.0120, 0.0, 0.0]
+        p1: [0.0216, 0.0, 0.0]
+        radius: 0.0105
+      - type: cylinder
+        p0: [0.0216, 0.0, 0.0]
+        p1: [0.0424, 0.0, 0.0]
+        radius: 0.0025
+      - type: sphere
+        center: [0.0424, 0.0, 0.0]
+        radius: 0.005
+
+  - nom: punxo
+    mesh: meshes/capcals/punxo.STL
+    visual_rpy: [0.0, 0.0, 0.0]
+    color: "#c7c7cc"
+    tcp_offset: [0.071, 0.0, 0.0]
+    collisions:
+      - type: cylinder
+        p0: [0.0, 0.0, 0.0]
+        p1: [0.0120, 0.0, 0.0]
+        radius: 0.019375
+      - type: cylinder
+        p0: [0.0120, 0.0, 0.0]
+        p1: [0.0216, 0.0, 0.0]
+        radius: 0.0105
+
+      - type: cylinder
+        p0: [0.0216, 0.0, 0.0]
+        p1: [0.0240, 0.0, 0.0]
+        radius: 0.006
+      - type: cylinder
+        p0: [0.0240, 0.0, 0.0]
+        p1: [0.0360, 0.0, 0.0]
+        radius: 0.00675
+      - type: cylinder
+        p0: [0.0360, 0.0, 0.0]
+        p1: [0.071, 0.0, 0.0]
+        radius: 0.004
+
+  - nom: broca
+    mesh: meshes/capcals/broca.STL
+    visual_rpy: [0.0, 0.0, 0.0]
+    color: "#c7c7cc"
+    tcp_offset: [0.05159, 0.0, 0.0]
+    collisions:
+      - type: cylinder
+        p0: [0.0, 0.0, 0.0]
+        p1: [0.0120, 0.0, 0.0]
+        radius: 0.019375
+      - type: cylinder
+        p0: [0.0120, 0.0, 0.0]
+        p1: [0.0216, 0.0, 0.0]
+        radius: 0.0105
+
+      - type: cylinder
+        p0: [0.0216, 0.0, 0.0]
+        p1: [0.0244, 0.0, 0.0]
+        radius: 0.006
+      - type: cylinder
+        p0: [0.0244, 0.0, 0.0]
+        p1: [0.0374, 0.0, 0.0]
+        radius: 0.00675
+      - type: cylinder
+        p0: [0.0374, 0.0, 0.0]
+        p1: [0.05159, 0.0, 0.0]
+        radius: 0.001

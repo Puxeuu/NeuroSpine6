@@ -1,0 +1,953 @@
+NeuroSpine6
+Planificació i control d'un braç robòtic de sis eixos per col·locar cargols
+pediculars a la columna.
+
+Jordi Puxeu Arbós · Grau en Enginyeria Biomèdica · Universitat de Girona
+Tutor: Dr. Josep Forest Collado
+
+Aquesta és la guia per entendre el codi. Primer diu què fa cada fitxer, després
+com es relacionen i, al final, què passa mentre el programa corre. Dins de cada
+fitxer, al principi i per blocs, hi ha el detall de cada funció.
+
+
+1. COM S'OBRE
+-------------
+
+  venv/bin/python neurospine.py
+
+  --simulacio    els motors queden apagats i tot va amb el robot virtual
+  --presentacio  obre la presentació de la defensa damunt del programa
+
+El programa té tres pantalles, una per etapa: Planificació (es dibuixen els
+cargols sobre el TAC), Registre (s'ensenya al robot on és la vèrtebra real) i
+Robot (es mou el braç i es perfora). Els requisits i la instal·lació són al
+README.md.
+
+
+2. QUÈ FA CADA FITXER
+---------------------
+
+Primer les carpetes de dades i configuració, que no tenen codi.
+
+config/
+  cobot.urdf             Descripció del braç: les peces, les articulacions, els
+                         límits, les masses i, amb etiquetes pròpies, la
+                         constant de parell i la fricció de cada motor.
+  mando6dof.urdf         El mateix, però del controlador mestre (el mando).
+  collision_geometry.yaml  Les formes simples (caixes, cilindres, esferes) amb
+                         què es comprova si el braç xoca amb si mateix.
+  motor_config.yaml      Per a cada motor: número, sentit de gir, zero, reducció,
+                         i el corrent i la velocitat per defecte.
+  capcals.yaml           Les eines de la punta (bola, punxó, broca): el dibuix,
+                         on queda la punta (TCP) i les formes de col·lisió.
+  meshes/, mando_meshes/ Els dibuixos 3D del braç, de les eines i del mando.
+
+data/
+  preferences.json       Pacient actiu i adreces del robot i del mando (es
+                         crea sol; si no hi és, es fan servir valors per
+                         defecte).
+  trajectoria.json       Punts del braç que es guarden i es reprodueixen amb la
+                         barra de trajectòria.
+  pacients/<id>/         Una carpeta per pacient: el TAC (NRRD), la malla de la
+                         medul·la, les malles de les vèrtebres, cargols.json
+                         (els cargols planificats) i registres.json (el registre
+                         de cada vèrtebra).
+
+
+
+FORMAT DE cargols.json I registres.json
+
+  Són fitxers de text (JSON) que el programa llegeix i escriu sol. Es poden obrir
+  amb qualsevol editor per mirar-los, però és millor no tocar-los a mà.
+
+  cargols.json  (els cargols planificats; el desa cargols_store.py)
+
+    {
+      "pacient": "839201",
+      "marc": "TAC LPS (mm)",         el sistema de coordenades dels punts en mm
+      "cargols": [ ...un element per cargol... ]
+    }
+
+    Primer, com es donen els punts. El TAC és un conjunt de talls (imatges). Cada
+    punt es dona com a tres números en "índexs", és a dir, comptats en vòxels
+    des d'un cantó del TAC:
+
+        x i y    el lloc dins d'un tall: la columna i la fila de la imatge
+        z        quin tall és, comptant des de baix (el número del tall)
+
+    Al fitxer, els tres números d'un mateix punt van separats en dos camps. Així,
+    l'entrada és (p0[0], p0[1], z_p0) i la punta és (p1[0], p1[1], z_p1):
+
+      p0, p1           [x, y] de l'entrada i de la punta (columna i fila)
+      z_p0, z_p1       la z de l'entrada i de la punta: el número de tall. Pot
+                       tenir decimals, perquè el cargol va inclinat i el punt
+                       queda entre dos talls
+      z                el tall sencer on s'ha dibuixat el cargol (és z_p0
+                       arrodonit). Serveix per anar-hi: en triar un cargol de la
+                       llista, la vista axial salta a aquest tall.
+
+    Els índexs es passen a mm amb la capçalera del TAC (escoliosis.nrrd): la mida
+    d'un vòxel és 0,576 x 0,576 mm dins d'un tall, i 0,4 mm entre talls.
+
+        mm = origen + índex x mida del vòxel
+        x:  -147,2 + 252,4 x 0,576 = -1,8 mm      (és el primer valor de p0_mm)
+
+    Aquests mm són els de p0_mm i p1_mm (l'últim camp de cada cargol).
+
+    On és l'origen? El primer vòxel del TAC, (0, 0, 0), és a la dreta del
+    pacient (esquerra del TAC), al davant i a baix (cap als peus). Des d'allà, x creix cap a
+    l'esquerra del pacient, y cap a darrere i z cap al cap. Això ho diu la
+    capçalera del TAC (marc LPS: Left, Posterior, Superior).
+
+    L'origen en mm, (-147,2, -264,2, -709,2), també és de la capçalera (la línia
+    "space origin"): l'hi ha escrit la màquina del TAC. Diu a quants mm del punt
+    de referència de la màquina cau aquest primer vòxel. El (0, 0, 0) en mm no és
+    cap punt del cos.
+
+    Cada cargol té, en aquest ordre:
+      p0, p1, z, z_p0, z_p1    el que s'acaba d'explicar
+      color            el color amb què es dibuixa
+      diam             diàmetre, en mm
+      nivell, costat   la vèrtebra (C2 a L2) i el costat (D dreta, E esquerra)
+      bloquejat        opcional: si hi és, el cargol no es mou en optimitzar
+      ref              el pla del cirurgià: p0, p1, z, z_p0, z_p1 i diam. No es
+                       modifica mai amb l'optimització
+      opt              el pla optimitzat, només als cervicals (mateixos camps que
+                       ref)
+      p0_mm, p1_mm     els mateixos dos punts (entrada i punta), però en mm
+                       [x, y, z] en el marc del TAC
+
+  registres.json  (el registre de cada vèrtebra; el desa registration/state.py)
+
+    Un bloc per vèrtebra, amb el nom com a clau ("T11", "T12_L1", "L2"):
+
+      landmarks        els punts del registre, de cadascun: idx (número), virtual
+                       (on és al model, en mm) i robot (on l'ha tocat el robot,
+                       en mm)
+      T_kabsch         com cal moure i girar el TAC perquè coincideixi amb la
+                       vèrtebra real, segons el primer càlcul (Kabsch). És una
+                       matriu 4x4: rotació + translació
+      T                el mateix, ja afinat amb ICP. És el bo: el que fa servir
+                       el robot
+      stats_kabsch,    quant s'ha equivocat cada càlcul, en mm: rmse (l'error
+      stats_icp        típic), mean (la mitjana), max (el pitjor punt) i
+                       per_point (l'error de cada punt)
+      meta             dades del càlcul: quan es va fer, quins punts i quants,
+                       els errors resumits i les voltes que ha fet l'ICP
+      targets          marques de control: punts extra que no s'han fet servir
+                       per calcular, només per comprovar
+      verifications    el resultat d'haver tocat aquestes marques amb el robot
+
+    Una vèrtebra sense registre té la llista de punts buida i T a null (com
+    "T12_L1" ara mateix).
+
+  Un fitxer que l'acompanya: verificacio_registre.csv. Cada fila és una marca de
+  control tocada: data, vèrtebra, error del registre, punt al model, punt
+  previst, punt tocat pel robot i l'error final en mm.
+
+
+
+
+
+
+
+neurospine.py
+  El punt d'entrada. Només prepara els camins de Python, llegeix les opcions
+  (--simulacio i --presentacio), crea l'aplicació i obre la finestra principal.
+  Amb --simulacio fa que la connexió amb els motors falli sempre, i així tot va
+  amb el robot virtual.
+
+
+src/                     La part que calcula. No té res de finestres: es podria fer servir sense
+                         interfície gràfica.
+
+src/math/
+  transforms.py          Només matemàtica de 3D. Tot el robot es descriu amb
+                         matrius 4x4 (orientació i posició). Aquí hi ha les
+                         rotacions i els productes de matrius.
+
+src/model/
+  urdf_loader.py         Llegeix el URDF (un XML amb peces i articulacions) i el
+                         converteix en objectes de Python que la resta del codi
+                         pot fer servir. FEM SERVIR URDF EN COMPTES DE SEGUIR LES NORMATIVES DE DH!!!
+  capcal_manager.py      Canvia l'eina de la punta: substitueix la peça i mou la
+                         punta (TCP) on toca.
+
+
+
+
+Els sis fitxers de kinematics i control treballen junts, cada 10 ms, en aquest
+ordre (cada pas fa servir el resultat dels anteriors). Es veu al bucle de 4.3.
+
+  1. forward  -->  2. pose_error  -->  3. jacobian  -->  4. manipulability
+                                                                |
+                           5. dls_solver  <---------------------+
+                                  |
+                       velocitat de cada eix (el robot es mou una mica i torna a començar)
+
+src/kinematics/
+  forward.py             PAS 1. Cinemàtica directa. Pregunta: on sóc?
+                         Rep: els angles dels eixos.
+                         Dona: on és la punta (i cada peça).
+  jacobian.py            PAS 3. El jacobià, una matriu 6x6. Pregunta: si moc un
+                         eix una mica, què fa la punta?
+                         Rep: els angles. Es construeix usant forward.py (mou
+                         cada eix una mica i mira quant canvia la punta).
+                         Dona: la matriu J, que va a manipulability i a dls_solver.
+  manipulability.py      PAS 4. Pregunta: puc moure'm bé o sóc a prop d'una
+                         singularitat (una postura on es perd una direcció)?
+                         Rep: J.
+                         Dona: un número. Si és petit, puja l'amortiment que fa
+                         servir dls_solver.
+
+src/control/
+  pose_error.py          PAS 2. Pregunta: quant falta per arribar?
+                         Rep: on és la punta (forward) i on volem que sigui.
+                         Dona: l'error, 6 números (3 de posició i 3 d'orientació).
+  dls_solver.py          PAS 5. Cinemàtica inversa. Pregunta: quant giro cada eix?
+                         Rep: l'error (pose_error), J (jacobian) i l'amortiment
+                         (manipulability).
+                         Dona: la velocitat de cada eix. Amb l'amortiment, el braç
+                         no s'embala prop d'una singularitat.
+  axis_feed.py           No és un pas del cicle: només actua a la perforació
+                         guiada (IK5 amb el mando).
+                         Rep: el moviment del mando i l'eix del cargol.
+                         Dona: una profunditat, que és el nou objectiu del cicle.
+                         No fa servir jacobià ni DLS: decideix a on va la broca; els
+                         altres cinc, com hi arriba.
+
+
+
+
+
+
+src/collision/
+  collision_loader.py    Llegeix les formes de col·lisió de config i les crea
+                         amb la llibreria FCL (són formes simples perquè es
+                         comproven molt més de pressa que els dibuixos 3D).
+  checker.py             Mira si algun tros del braç s'acosta massa a un altre.
+
+src/dynamics/
+  dynamic_loader.py      Prepara les dades per al càlcul de la gravetat: masses,
+                         centres de massa, constants de parell i fricció.
+  newton_euler.py        Calcula el parell que ha de fer cada motor només per
+                         aguantar el pes del braç en una postura. No és una
+                         dinàmica completa: es calcula com si el braç estigués
+                         aturat. El fa servir el hand-guide.
+  motor_model.py         Converteix parells (N·m) en corrents (mA) amb la
+                         constant de parell de cada motor.
+
+src/hardware/  Tot el que parla amb els motors.
+  motor_config.py        Llegeix motor_config.yaml.
+  motor_converter.py     Passa entre angles (radians, el que entén el
+                         programa) i counts d'encoder (enters, el que entenen
+                         els motors).
+  motor_controller.py    La porta d'entrada als motors. La resta del programa li
+                         parla en radians (send_q, read_q); ell ho converteix i
+                         ho passa al bus. També porta l'arrencada lenta i deixa
+                         excloure un motor de les ordres de posició (la broca,
+                         J6).
+  sitodrive.py           El protocol dels motors SitoDrive: construeix els
+                         paquets de 13 bytes que entenen. Conté el MotorBus,
+                         que envia les ordres al DAEMON. Sense maquinari, 
+                         el MotorBus fa de motors simulats.
+  _daemon.py             Un subprocés a part que parla amb el Ventuno. Rep
+                         ordres en línies de JSON, les converteix en paquets i
+                         les envia per TCP; i va llegint les respostes, que
+                         envia al programa 25 cops per segon. Està separat
+                         perquè un problema de xarxa no pugui bloquejar la
+                         finestra. Mai s'executa directament.
+  handguide_controller.py  El mode hand-guide, on el braç es mou a mà. Cada
+                         cop (uns 50 per segon) llegeix les posicions, calcula
+                         el corrent que compensa el pes i, si detecta que
+                         l'usuari mou una articulació, hi afegeix una petita
+                         ajuda i un fre. Si alguna cosa falla, envia corrent 0
+                         a tots els motors.
+
+src/planning/
+  screw_geometry.py      La forma del cargol (cap, cos amb rosca, punta). Calcula
+                         el tall exacte que fa cada pla del TAC amb el cargol i
+                         la malla 3D que es dibuixa.
+  screw_analysis.py      Mira el TAC al voltant del cargol: la densitat de l'os
+                         (HU) on mossegaria la rosca i el mapa d'os. Només dona
+                         informació, no decideix res.
+  rod_alignment.py       La proposta d'alineació dels cargols cervicals per a la
+                         varilla. Prova petites variacions de cada cargol, en
+                         descarta les que deixen poc os i tria la combinació
+                         que deixa els caps més alineats. Mai canvia el pla del
+                         cirurgià: només proposa.
+
+
+
+
+
+
+scripts/  L'aplicació: finestres, pantalles i el visor del robot.
+
+scripts/viewer_cobot.py    El visor del robot, que és el cor del programa. Té el model del robot,
+                           l'objectiu de la punta, els lliscadors, l'escena 3D i, sobretot, el bucle de
+                           control de 100 Hz que cada 10 ms apropa el robot a l'objectiu. També porta la
+                           connexió amb els motors, la lectura del mando, el Home i la col·lisió. La idea
+                           de fons: tot el que fa l'usuari (moure un lliscador, l'approach, el mando)
+                           només canvia l'objectiu; és el bucle qui mou el robot, comprovant límits i
+                           col·lisions abans d'acceptar cada pas.
+
+scripts/viewer_capcals_patch.py
+                           Carrega i canvia els capçals al visor. És a part perquè el visor només n'ha de
+                           cridar dues funcions.
+
+scripts/generar_trajectoria_precisio.py
+                           Un script a part (no forma part del programa). Genera la trajectòria del test
+                           de precisió i la desa a data/trajectoria.json.
+
+
+
+scripts/neurospine_app/
+  main_window.py         La finestra principal: capçalera a dalt, barra lateral
+                         a l'esquerra i les pantalles al mig. Les pantalles es
+                         creen la primera vegada que s'obren (la de
+                         planificació tarda uns 20 s a carregar el TAC).
+  header.py              La barra de dalt: pacient, tres indicadors (Mando,
+                         Robot, Registre) i el botó d'aturada d'emergència, que
+                         només emet un senyal; l'aturada la fa la pantalla del
+                         robot.
+  sidebar.py             La barra lateral amb Planificació, Robot, Registre i
+                         Ajustos. En clicar emet un senyal amb la pantalla
+                         escollida.
+  theme.py               Colors, mides de lletra i estils. La interfície és en
+                         blanc, negre i grisos; el vermell només per a
+                         seguretat. Un sol lloc per canviar l'aspecte.
+  ui.py                  Petits components que fan servir diverses pantalles.
+  preferences.py         Pacient actiu i adreces del robot i del mando, desats a
+                         data/preferences.json. Els canvis s'apliquen en tornar
+                         a arrencar. ÉS EL BOTÓ D'AJUSTOS INFERIOR ESQUERRE. 
+  cargols_store.py       Llegeix i desa els cargols planificats
+                         (cargols.json). Cada cargol té entrada, punta,
+                         diàmetre, nivell i costat, i un pla 'ref' (el del
+                         cirurgià, que mai es modifica) i, als cervicals, un
+                         'opt' (l'optimitzat). Només sap llegir, ordenar i
+                         desar, no sap res de pantalles.
+  mando_service.py       Llegeix el mando al Mac: rep les línies de text amb els
+                         sis encoders, les converteix en graus i mil·límetres i
+                         emet un senyal a cada lectura. Només n'hi ha un per a
+                         tot el programa. Si el mando no hi és, no passa res:
+                         torna a provar cada segon.
+  presentation.py        El mode presentació per a la defensa. Sobre l'app hi
+                         posa una presentació en HTML i, entre diapositives, fa
+                         realment els passos de la demostració (obre pantalles,
+                         fa clic als botons, mou la càmera i el robot). Amb la
+                         tecla N mostra les notes del pas. La llista de passos
+                         ha de tenir el mateix ordre que la de js/main.js de la
+                         presentació.
+
+
+scripts/neurospine_app/workspaces/  Les tres pantalles.
+  planning.py            Una caixa que conté PlanningWidget; si falla en crear-
+                         la, mostra un avís en lloc de tancar el programa.
+  planning_widget.py     La pantalla de Planificació: el TAC en tres talls i en
+                         3D, la llista de cargols, el tall exacte, la densitat,
+                         el mapa d'os, els talls inclinats i la proposta per a
+                         la varilla. Cada cargol es dibuixa amb dos clics i es
+                         desa sol. És el fitxer més llarg; té cinc classes
+                         (un tall, el gràfic de densitat, els gràfics de la
+                         varilla, el TAC girat i la pantalla).
+  registration.py        La pantalla de Registre, amb quatre fases: Marcar (punts
+                         sobre el model), Palpar (tocar-los amb el robot),
+                         Calcular (Kabsch i ICP, amb l'error) i Verificar (punts
+                         de control que no han intervingut en el càlcul). Cada
+                         vèrtebra té el seu registre.
+  robot.py               La pantalla del Robot. Envolta el visor i hi afegeix el
+                         que no és control bàsic: els modes, els panells, la
+                         trajectòria, els corrents, les vèrtebres i els cargols
+                         registrats, el bloqueig a l'eix, l'avanç amb el mando,
+                         la broca i el hand-guide. També vigila la seguretat
+                         cada 20 ms.
+  j6_control.py          El quadre de la broca (J6) dins del mode IK5: un
+                         lliscador de corrent i els botons Start i Stop. Només
+                         emet senyals.
+
+scripts/neurospine_app/registration/
+  kabsch.py              La matemàtica del registre. Kabsch troba la millor
+                         rotació i desplaçament entre dos grups de punts que es
+                         corresponen; ICP l'afina contra tota la superfície de
+                         la vèrtebra.
+  state.py               L'estat del registre d'una vèrtebra: punts marcats i
+                         palpats, la transformació, la valoració i les marques
+                         de control. També llegeix i escriu registres.json.
+
+scripts/neurospine_app/modes/
+  modes_config.py        La llista dels cinc modes: FK, IK6, IK5, mando i
+                         hand-guide, amb nom, tecla i si permeten la broca (només
+                         IK5).
+  mode_selector.py       Les cinc targetes de mode de dalt de la pantalla del
+                         robot. En clicar-ne una emet un senyal.
+  coordinator.py         El pont que posa el visor en el mode triat. El selector,
+                         la pantalla del robot i el visor no es coneixen entre
+                         ells; aquest fitxer els fa treballar junts.
+  j6_drill.py            El control de la broca (motor 6). No va a una posició:
+                         gira amb una força constant, en mode corrent. Mentre
+                         gira, se la treu de les ordres de posició perquè cap
+                         no la contradigui. Té els estats off, armed, running
+                         i stopping.
+
+scripts/neurospine_app/panels/  Les peces de la pantalla del robot.
+  action_bar.py          Els botons de sota el 3D (Connectar, Mirror, Home,
+                         STOP, Col·lisions, Target, Intensitats i el capçal).
+                         No fan la feina: premen els botons del visor, que està
+                         amagat i fa de comandament a distància.
+  context_panel.py       La columna de la dreta, que canvia segons el mode.
+                         Penja al panell els lliscadors que crea el visor.
+  currents_panel.py      El gràfic del corrent dels sis motors en temps real.
+                         Només llegeix, no envia res als motors.
+  screw_panel.py         La llista de cargols, els botons Vector i Approach i el
+                         lliscador d'avanç per l'eix. Només emet senyals.
+  trajectory_bar.py      La barra de trajectòria: desa posicions del braç i les
+                         reprodueix en ordre amb velocitats i bucle.
+
+
+ventuno/  El que corre a la placa Arduino Ventuno Q (no al Mac).
+  motor_daemon.cpp       El pont entre el Mac (TCP, port 5000) i els motors (el
+                         convertidor USB-CAN). Passa bytes, no decideix res.
+                         Només deixa passar els motors de la llista, tanca la
+                         connexió si el Mac calla un segon, i si es perd el
+                         Mac, els motors mantenen l'última ordre.
+  mando_bridge.py        El pont del mando: llegeix el que envia l'Arduino pel
+                         USB i ho reenvia per TCP (port 5001). Només llegeix.
+  safe_tcp_test.py       Prova des del Mac, sense l'app i sense moure cap motor,
+                         que tot el camí (xarxa, pont, convertidor, motor)
+                         respon.
+  sitodrive_original/    La biblioteca C++ del fabricant dels motors, sense
+                         modificar. Només com a referència.
+
+arduino/mando_encoders/
+  mando_encoders.ino     El programa de l'Arduino Mega del mando. Llegeix els
+                         sis encoders i envia per USB, cada 100 ms, una línia
+                         com "E1: n  E2: n ... E6: n".
+
+
+
+
+
+
+
+
+
+
+
+3. COM ES RELACIONEN
+--------------------
+
+Està format per capes. Cada capa només parla amb la de sota.
+
+  La finestra (main_window.py) conté les tres pantalles. Les pantalles
+  (planificació, registre i robot) són la part que veu l'usuari.
+
+  Les pantalles fan servir src/ per calcular: planificació fa servir
+  src/planning, i el robot fa servir la cinemàtica, el control, les col·lisions
+  i la dinàmica. src/ no sap res de finestres.
+
+  Només una part del programa parla amb els motors: src/hardware. La resta de
+  codi diu "vés a aquests angles" en radians, i src/hardware ho converteix en
+  paquets.
+
+  Entre les pantalles només es passen dades per fitxers i per una funció. La
+  planificació desa els cargols a cargols.json; el registre desa registres.json;
+  quan es prem "Aplica al robot", el registre crida load_registered_scene() de la
+  pantalla del robot, que llegeix els cargols i dibuixa les vèrtebres i els
+  cargols al lloc real.
+
+  La pantalla del robot no mou el braç directament: li diu al visor
+  (viewer_cobot.py) quin és el nou objectiu o el nou mode. El visor és qui té el
+  bucle de control.
+
+
+
+
+
+
+
+4. QUÈ PASSA MENTRE CORRE
+-------------------------
+
+Aquest apartat explica, pas a pas, què fa el programa des que s'obre fins que
+el robot perfora. Va de més general a més detallat. Els números de cada pas es
+poden seguir al codi: el nom del fitxer va entre parèntesis.
+
+
+4.1 L'arrencada
+
+  1. S'executa neurospine.py. Aquest fitxer prepara els camins de Python, llegeix
+     les opcions (--simulacio, --presentacio), crea l'aplicació i la finestra, i
+     la mostra (neurospine.py).
+  2. La finestra principal (main_window.py) crea la capçalera, la barra lateral i
+     la pantalla del robot. Les altres dues pantalles no es creen fins que no
+     s'obren, perquè la de planificació tarda uns 20 segons a carregar el TAC.
+  3. La pantalla del robot crea el visor (viewer_cobot.py). El visor llegeix
+     cobot.urdf (les peces i les articulacions), capcals.yaml (les eines),
+     collision_geometry.yaml (les formes de col·lisió) i motor_config.yaml (els
+     motors). Amb això té el robot "en memòria", com un model.
+  4. El visor engega el bucle de control de 100 Hz. Encara no hi ha motors
+     connectats: el braç que es mou a la pantalla és només un dibuix, però ja
+     amb tota la matemàtica de debò. Per això el programa es pot provar sense
+     robot (--simulacio).
+
+
+4.2 Connectar els motors
+
+Quan es prem Connectar, el visor fa això, en aquest ordre (viewer_cobot.py, funció
+_on_connect_motors):
+
+  1. Crea la connexió: el MotorController arrenca el subprocés _daemon.py, que
+     obre la connexió TCP amb el Ventuno.
+  2. Llegeix la posició real dels motors i l'agafa com a posició del model. Així
+     el braç del 3D i el real coincideixen des del primer moment, i no hi ha cap
+     salt encara que s'hagués mogut el braç a mà amb els motors desconnectats.
+  3. Activa l'arrencada lenta: durant un màxim de 12 segons (o fins que tots els
+     motors són a menys d'1 grau de la posició demanada), les ordres porten una
+     velocitat limitada a 20 graus per segon. Si la posició del programa i la del
+     braç no coincideixen, el braç hi va a poc a poc, no de cop.
+  4. Posa els motors en mode posició, i abans i després del canvi envia la posició
+     actual com a objectiu. Això és important: els motors recorden l'últim
+     objectiu que van rebre, i si no, anirien cap a una posició vella.
+  5. A partir d'aquí s'activa el botó Mirror. Quan Mirror és actiu, tot el que
+     calcula el bucle de control s'envia també als motors; si no, només es mou
+     el dibuix.
+
+
+4.3 El bucle de control (cada 10 ms)
+
+És el cor del programa (viewer_cobot.py, funció _teleop_step). Cada 10 ms, el
+robot fa un petit pas cap a l'objectiu. Aquests són els passos:
+
+  1. Si el hand-guide és actiu, només es mira la posició i no es mou res.
+  2. Es calcula l'objectiu. Pot venir d'un lliscador, de l'approach (el moviment
+     lent cap al cargol), del mando, o de l'avanç per l'eix. Tots aquests
+     només canvien l'objectiu; cap no mou el braç directament.
+  3. La cinemàtica directa (forward.py) diu on és ara la punta.
+  4. Es calcula l'error: la diferència entre la punta i l'objectiu, en posició i
+     en orientació (pose_error.py).
+  5. Es calcula el jacobià (jacobian.py): una matriu que diu quant es mou la punta
+     quan cada articulació es mou una mica.
+  6. Al mode IK5, la sisena articulació (la broca) no s'utilitza per apropar la
+     punta: se'n treu la columna del jacobià, i es descarta la part de l'error
+     que correspondria a girar al voltant de l'eix de la broca.
+  7. L'error es multiplica per uns guanys i es filtra, perquè el moviment sigui
+     suau.
+  8. S'avalua la manipulabilitat (manipulability.py), que mesura si el braç és a
+     prop d'una postura difícil (una singularitat). Com més a prop, més
+     amortiment, i es resol la cinemàtica inversa amb DLS (dls_solver.py), que
+     dona les velocitats de les articulacions (EL DLS ÉS UNA APROXIMACIÓ AMB AMORTIMENT DE LA INVERSA DEL JACOBIÀ)
+  9. Es limiten les velocitats. A l'approach, el límit és de 20 graus per segon.
+ 10. Es prova el pas amb les col·lisions (checker.py). Si el pas faria xocar dues
+     peces, no es fa, i les peces implicades es pinten de vermell.
+ 11. Si el pas és bo, s'actualitza el model i es dibuixa al 3D.
+ 12. Si Mirror és actiu i hi ha motors connectats, s'envien els angles al robot
+     real. Si falla, Mirror es desactiva sol.
+
+
+4.4 Del Mac al motor: el camí d'una ordre
+
+Aquest és el recorregut d'una ordre de posició, des que el bucle de control la
+decideix fins que el motor la rep. Té quatre salts.
+
+  Primer salt, dins del Mac:
+  1. El bucle crida motor_controller.send_q(angles). Els angles van en radians.
+  2. El MotorController els converteix en compts d'encoder (motor_converter.py),
+     que són els números enters que entenen els motors, i els dona, amb el
+     corrent màxim i la velocitat, al MotorBus (sitodrive.py).
+  3. El MotorBus no parla amb la xarxa. Escriu una línia de JSON al subprocés
+     _daemon.py, amb una ordre com ara "write_position" i les posicions.
+
+  Segon salt, del subprocés a la xarxa:
+  4. _daemon.py construeix, per a cada motor, el paquet que entén el motor
+     (sitodrive.py): un paquet de 13 bytes.
+  5. Com que la connexió és TCP i no un cable sèrie, la classe _TcpLink
+     (_daemon.py) converteix cada paquet de 13 bytes en una trama de 12 bytes i
+     l'envia al port 5000 del Ventuno. Això és el que s'explica més avall.
+  6. A part, cada 200 ms envia una trama de ping, perquè el Ventuno sàpiga que
+     el Mac és viu.
+
+  Tercer salt, al Ventuno:
+  7. motor_daemon.cpp rep la trama de 12 bytes i comprova que el motor és a la
+     llista permesa (1 a 6). Si no hi és, la descarta.
+  8. La converteix un altre cop en un paquet de 13 bytes i l'escriu al port sèrie
+     del convertidor USB-CAN, a 921600 bauds.
+
+  Quart salt, fins al motor:
+  9. El convertidor passa el paquet al bus CAN, i el motor amb aquell número
+     l'executa.
+
+  Per què 13 bytes a 12 (i a l'inrevés)
+
+  El paquet que entén el motor (i el convertidor) té 13 bytes:
+
+      88  05  06  | motor | ordre | 8 bytes de dades
+      ----------    -----   -----   ----------------
+      3 bytes fixos  1       1       8
+
+  Els tres primers bytes són sempre els mateixos. El 0x88 és la marca d'inici que
+  el convertidor necessita per saber on comença un paquet, i 05 06 és el prefix
+  fix de l'identificador CAN del fabricant. No porten cap informació: només hi són
+  perquè el convertidor ho exigeix.
+
+  La trama que viatja per la xarxa té 12 bytes:
+
+      A5  | tipus | motor | ordre | 8 bytes de dades
+      ---   -----   -----   -----   ----------------
+      1      1       1       1       8
+
+  El que passa en convertir:
+    - Es treuen els 3 bytes fixos (88 05 06), perquè no cal enviar-los per la
+      xarxa: sempre són els mateixos.
+    - S'hi afegeixen 2 bytes que per xarxa sí que calen:
+        A5, un byte que marca l'inici de cada trama. TCP és un corrent
+        continu de bytes, sense separació entre missatges, i el receptor necessita
+        una marca per saber on comença cada trama (i per tornar-se a trobar si
+        es perd algun byte).
+        El tipus, que diu de quina mena és la trama: 01 ordre cap als motors,
+        02 resposta d'un motor, 03 ping i 04 error. El paquet sèrie no tenia
+        això, perquè només anava en una direcció i només tenia ordres.
+    - El que queda no canvia: el motor, l'ordre i les 8 dades són idèntics.
+    - Compte: 13 menys 3, més 2, són 12.
+
+  Per això, a la resposta dels motors passa el mateix en sentit invers. El
+  Ventuno agafa el paquet de 13 bytes que contesta el motor i el converteix en
+  una trama de 12 (tipus 02). _TcpLink, al Mac, la torna a convertir en un paquet
+  de 13 bytes. Així, tot el codi del Mac que interpreta les respostes funciona
+  igual tant si el motor és a un cable sèrie com si és a la xarxa: només
+  _TcpLink sap que hi ha TCP pel mig.
+
+  Dues coses que s'han de tenir en compte:
+    - El Ventuno no decideix res del moviment: només passa bytes i vigila que la
+      comunicació no es quedi penjada.
+    - Si el Ventuno no rep res durant un segon (per això els pings), tanca la
+      connexió. Si el Mac la perd, els motors mantenen l'última ordre i no
+      s'aturen sols, perquè és una decisió presa a propòsit: deixar-los lliures
+      podria fer caure el braç. Per això l'aturada d'emergència és un bolet que
+      talla l'alimentació i no passa per aquesta xarxa.
+
+
+4.5 De la resposta del motor a la pantalla
+
+  1. Cada motor envia, uns quants cops per segon, la seva posició i el seu
+     corrent.
+  2. El Ventuno ho passa al Mac en trames de 12 bytes (tipus 02).
+  3. _TcpLink les converteix en paquets de 13 bytes, i _daemon.py n'agafa la
+     posició i desa l'últim estat de cada motor.
+  4. Cada 40 ms (25 cops per segon), _daemon.py envia aquest estat al programa
+     principal per la seva sortida.
+  5. Un fil del MotorBus (_DaemonBackend) el llegeix i el deixa a punt de
+     consultar. Quan el programa vol saber on és el robot, crida read_q(), que
+     agafa l'última posició de cada motor i la converteix de compts a angles.
+  6. Si la connexió es talla, _TcpLink torna a provar de connectar cada segon, i
+     el programa no es bloqueja.
+
+
+4.6 El mando
+
+  El mando és el controlador mestre: sis encoders que es mouen amb la mà.
+
+  1. L'Arduino Mega llegeix els sis encoders i, cada 100 ms, escriu per USB una
+     línia de text com "E1: 12  E2: -4 ... E6: 0" (mando_encoders.ino).
+  2. Al Ventuno, mando_bridge.py llegeix aquesta línia i la reenvia, tal qual, pel
+     port 5001. No hi fa res més.
+  3. Al Mac, mando_service.py la rep, la desglossa en sis números, reordena els
+     encoders perquè coincideixin amb els eixos del mando i els converteix:
+     1200 compts per volta, que són 0,092 mm per compte als eixos lineals i
+     0,3 graus per compte als de gir. Emet un senyal amb cada lectura.
+  4. El visor (viewer_cobot.py) rep el senyal. En entrar al mode mando es pren
+     la posició actual com a zero, perquè no hi hagi cap salt. Després, cada
+     lectura passa per un filtre que suavitza el tremolor de la mà, per un
+     escalatge (el moviment de la punta és més petit que el de la mà) i per un
+     límit de velocitat, i el resultat és el nou objectiu de la punta.
+  5. Al mode IK5, amb l'eix del cargol bloquejat, el mando no mou la punta en
+     totes direccions: AxisFeed (axis_feed.py) projecta el moviment sobre l'eix i
+     només en deixa la part que va endavant o endarrere. A més, la profunditat no
+     pot anar més de 1 mm per davant de la real, i la lectura s'aborta si fa un
+     salt de més de 15 mm (senyal d'un encoder que falla).
+  6. Si el mando no hi és, no passa res: el servei torna a provar cada segon i
+     l'aplicació continua.
+
+
+4.7 El hand-guide
+
+  El hand-guide fa que el braç es pugui moure a mà perquè els motors li aguanten
+  el pes. Aquí els motors no van en mode posició, sinó en mode corrent
+  (handguide_controller.py). Cada 20 ms:
+
+  1. Llegeix la posició de cada articulació.
+  2. Calcula el parell que cal fer per aguantar el pes del braç en aquesta
+     postura (newton_euler.py), i el converteix en corrent amb la constant de
+     parell de cada motor (motor_model.py).
+  3. Si detecta que l'usuari mou una articulació, hi afegeix un petit corrent
+     d'ajuda en el sentit del moviment, per vèncer la fricció de la reductora.
+  4. Hi afegeix també un fre proporcional a la velocitat, perquè el braç
+     s'aturi bé en deixar-lo.
+  5. Limita el corrent i el seu canvi entre dos passos, per evitar estirades.
+  6. Si alguna cosa falla (dades incompletes, límit d'una articulació, error de
+     càlcul), envia corrent 0 a tots els motors.
+
+
+4.8 Del cargol planificat a la perforació
+
+  Planificació (planning_widget.py)
+  1. Es carrega el TAC del pacient de data/pacients/<id>/ i es mostra en tres
+     talls i en 3D.
+  2. Es dibuixa un cargol amb dos clics sobre el tall axial: l'entrada i la punta.
+     A cada vista es veu el tall exacte del cargol (screw_geometry.py).
+  3. El programa mostra la densitat de l'os on mossegaria la rosca i el mapa
+     d'os (screw_analysis.py). És informació per al cirurgià, no decideix res.
+  4. Als cervicals, el cirurgià pot demanar la proposta d'alineació per a la
+     varilla (rod_alignment.py). La proposta es mostra al costat del pla del
+     cirurgià, i el cirurgià l'accepta o la descarta.
+  5. Cada cargol es desa sol a cargols.json, amb coordenades del TAC.
+
+  Registre (registration.py)
+  6. Es marquen, com a mínim, sis punts sobre la malla 3D de la vèrtebra.
+  7. Es toca cada punt real amb la punta del robot i es prem Captura: es desa
+     la posició de la punta.
+  8. Amb Kabsch i ICP (kabsch.py) es calcula la transformació que fa coincidir el
+     TAC amb la vèrtebra real. Es mostra l'error (RMSE).
+  9. Es verifica amb unes marques de control que no han intervingut en el
+     càlcul: es toquen i es mesura l'error real. Cada vèrtebra té el seu registre,
+     desat a registres.json.
+ 10. Amb "Aplica al robot", la pantalla del registre crida load_registered_scene()
+     de la pantalla del robot, amb les vèrtebres, els cargols i la transformació.
+
+  Robot (robot.py)
+ 11. load_registered_scene() passa els punts de cada cargol de coordenades del TAC
+     a coordenades del robot, amb la transformació de la seva pròpia vèrtebra, i
+     dibuixa les vèrtebres i els cargols al lloc real. Calcula també el punt
+     d'approach: 1 cm abans de l'entrada, sobre l'eix. Si un cargol és d'una
+     vèrtebra sense registre, no es mostra.
+ 12. Es prem Approach (a IK6). El visor calcula la postura final amb cinemàtica
+     inversa, i el robot hi va en línia recta en angles, a 20 graus per segon,
+     fins a 1 cm de l'entrada, alineat amb l'eix.
+ 13. Es passa a IK5. Cada 100 ms, la pantalla del robot mira si la punta és sobre
+     l'eix del cargol (a menys d'1 mm i 2 graus) i si el robot és quiet; si ho és,
+     bloqueja l'eix sola.
+ 14. Amb l'eix bloquejat, el lliscador (o el mando, amb AxisFeed) fa avançar o
+     retrocedir la punta només per aquesta recta.
+ 15. La broca (J6) es posa en mode corrent i gira (j6_drill.py). Mentre gira, J6
+     queda fora de les ordres de posició. En arribar a la profunditat planificada
+     (amb 0,05 mm de tolerància), s'atura sola.
+ 16. Cada 20 ms, un vigilant (robot.py, _safety_tick) atura l'avanç del mando si
+     es perd el mando, si la lectura fa un salt, o si ja no s'és a IK5.
+
+
+4.9 L'aturada d'emergència
+
+  1. El botó de la capçalera (header.py) emet un senyal.
+  2. La finestra principal (main_window.py) el rep i crida l'aturada de la
+     pantalla del robot.
+  3. La pantalla del robot atura l'avanç del mando, la trajectòria i la broca, i
+     posa els motors en RESET (lliures).
+  4. A part de tot això, hi ha un bolet físic que talla l'alimentació dels motors
+     (els 24 V) sense passar per cap programari.
+
+
+
+
+
+
+
+6. VERSIÓ VISUAL
+------------------------
+
+
+6.1 L'arbre del projecte
+
+  NeuroSpine6/
+  |-- neurospine.py
+  |-- README.md, LICENSE
+  |
+  |-- config/
+  |   |-- cobot.urdf
+  |   |-- mando6dof.urdf
+  |   |-- collision_geometry.yaml
+  |   |-- motor_config.yaml
+  |   |-- capcals.yaml
+  |   `-- meshes/, mando_meshes/
+  |
+  |-- data/
+  |   |-- preferences.json
+  |   |-- trajectoria.json
+  |   `-- pacients/<id>/
+  |
+  |-- src/
+  |   |-- math/
+  |   |   `-- transforms.py
+  |   |-- model/
+  |   |   |-- urdf_loader.py
+  |   |   `-- capcal_manager.py
+  |   |-- kinematics/
+  |   |   |-- forward.py
+  |   |   |-- jacobian.py
+  |   |   `-- manipulability.py
+  |   |-- control/
+  |   |   |-- pose_error.py
+  |   |   |-- dls_solver.py
+  |   |   `-- axis_feed.py
+  |   |-- collision/
+  |   |   |-- collision_loader.py
+  |   |   `-- checker.py
+  |   |-- dynamics/
+  |   |   |-- dynamic_loader.py
+  |   |   |-- newton_euler.py
+  |   |   `-- motor_model.py
+  |   |-- planning/
+  |   |   |-- screw_geometry.py
+  |   |   |-- screw_analysis.py
+  |   |   `-- rod_alignment.py
+  |   `-- hardware/
+  |       |-- motor_config.py
+  |       |-- motor_converter.py
+  |       |-- motor_controller.py
+  |       |-- sitodrive.py
+  |       |-- _daemon.py
+  |       `-- handguide_controller.py
+  |
+  |-- scripts/
+  |   |-- viewer_cobot.py
+  |   |-- viewer_capcals_patch.py
+  |   |-- generar_trajectoria_precisio.py
+  |   `-- neurospine_app/
+  |       |-- main_window.py
+  |       |-- header.py, sidebar.py, theme.py, ui.py, preferences.py
+  |       |-- cargols_store.py
+  |       |-- mando_service.py
+  |       |-- presentation.py
+  |       |-- workspaces/
+  |       |   |-- planning.py, planning_widget.py
+  |       |   |-- registration.py
+  |       |   |-- robot.py
+  |       |   `-- j6_control.py
+  |       |-- registration/
+  |       |   |-- kabsch.py
+  |       |   `-- state.py
+  |       |-- modes/
+  |       |   |-- modes_config.py
+  |       |   |-- mode_selector.py
+  |       |   |-- coordinator.py
+  |       |   `-- j6_drill.py
+  |       `-- panels/
+  |           |-- action_bar.py, context_panel.py, screw_panel.py
+  |           `-- trajectory_bar.py, currents_panel.py
+  |
+  |-- ventuno/
+  |   |-- motor_daemon.cpp
+  |   |-- mando_bridge.py
+  |   |-- safe_tcp_test.py
+  |   `-- sitodrive_original/
+  |
+  `-- arduino/mando_encoders/
+      `-- mando_encoders.ino
+
+
+6.2 Les capes del programa
+
+Cada capa només fa servir la de sota.
+
+  +--------------------------------------------------------------------+
+  |  FINESTRA        main_window.py   (capçalera + barra lateral)      |
+  +---------------------+-------------------+--------------------------+
+  |  PLANIFICACIÓ       |  REGISTRE         |  ROBOT                   |
+  |  planning_widget.py |  registration.py  |  robot.py, panells, modes|
+  +---------------------+-------------------+------------+-------------+
+                                                         |
+                                            +------------+-------------+
+                                            |  VISOR     viewer_cobot  |
+                                            |  bucle de 100 Hz         |
+                                            +------------+-------------+
+                                                         |
+  +--------------------------------------------------------------------+
+  |  CÀLCUL      src/ : model, kinematics, control, collision,         |
+  |              dynamics, planning       (cap finestra, cap xarxa)    |
+  +--------------------------------------------------------------------+
+  |  MAQUINARI   src/hardware/ : l'únic que parla amb els motors       |
+  +--------------------------------------------------------------------+
+
+
+6.3 El camí d'una ordre fins al motor
+
+  MAC
+  +-----------------------------------------------+
+  | viewer_cobot.py                               |
+  |   el bucle de 100 Hz decideix els angles      |
+  +------------------------+----------------------+
+                           | angles en radians
+                           v
+  +-----------------------------------------------+
+  | motor_controller.py                           |
+  |   radians a compts d'encoder                  |
+  +------------------------+----------------------+
+                           |
+                           v
+  +-----------------------------------------------+
+  | sitodrive.py (MotorBus)                       |
+  |   escriu una ordre en una línia de JSON       |
+  +------------------------+----------------------+
+                           | JSON (entrada estàndard)
+                           v
+  +-----------------------------------------------+
+  | _daemon.py  (subprocés)                       |
+  |   construeix el paquet del motor, 13 bytes:   |
+  |   [88 05 06] [motor] [ordre] [8 dades]        |
+  +------------------------+----------------------+
+                           v
+  +-----------------------------------------------+
+  | _TcpLink  (dins _daemon.py)                   |
+  |   treu 88 05 06, afegeix A5 i el tipus        |
+  |   trama de xarxa, 12 bytes:                   |
+  |   [A5] [tipus] [motor] [ordre] [8 dades]      |
+  +------------------------+----------------------+
+                           |
+        ===================|===================
+         XARXA: TCP, port 5000 (ventunoq.local)
+        ===================|===================
+                           |
+  VENTUNO Q                v
+  +-----------------------------------------------+
+  | motor_daemon.cpp                              |
+  |   comprova que el motor és a la llista        |
+  |   12 bytes torna a 13: [88 05 06] ...         |
+  +------------------------+----------------------+
+                           | port sèrie, 921600 bauds
+                           v
+  +-----------------------------------------------+
+  | convertidor USB-CAN                           |
+  +------------------------+----------------------+
+                           | bus CAN
+                           v
+  +-----------------------------------------------+
+  | els 6 motors SitoDrive                        |
+  +-----------------------------------------------+
+
+La resposta del motor fa el camí invers: el motor contesta, el Ventuno ho passa
+a 12 bytes, _TcpLink ho torna a 13, i _daemon.py desa l'estat de cada motor i
+l'envia al programa 25 cops per segon.
+
+
+6.4 El camí del mando
+
+  ARDUINO MEGA            VENTUNO Q                    MAC
+  +--------------+        +-----------------+          +----------------------+
+  | 6 encoders   | USB    | mando_bridge.py |  TCP     | mando_service.py     |
+  | cada 100 ms  +------->+ reenvia el text +--------->+ separa els 6 números,|
+  | "E1: n E2:.."| 115200 | tal qual        |  5001    | els converteix       |
+  +--------------+        +-----------------+          +----------+-----------+
+                                                                  | senyal
+                                                                  v
+                                                       +----------------------+
+                                                       | viewer_cobot.py      |
+                                                       | filtre, escalatge i  |
+                                                       | límit de velocitat   |
+                                                       +----------+-----------+
+                                                                  |
+                                          +-----------------------+-----------+
+                                          | amb l'eix bloquejat   | si no     |
+                                          | (IK5): axis_feed.py   |           |
+                                          | només endavant o      | objectiu  |
+                                          | endarrere             | de la     |
+                                          |                       | punta     |
+                                          +-----------------------+-----------+

@@ -1,0 +1,194 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+Model del robot. Està escrit en format URDF: cada <link> és una peça (amb el seu
+dibuix STL, la massa, el centre de massa i la inèrcia) i cada <joint> és una
+articulació (de quina peça a quina, on està muntada respecte a la peça pare, l'eix i
+els límits). Les articulacions j1 a j6 són les dels sis motors; la peça 'capcal' i
+l'articulació fixa 'tcp_joint' representen l'eina de la punta (es canvien amb
+capcals.yaml). Al final hi ha tres etiquetes que no són de l'estàndard URDF i que
+llegeix urdf_loader.py: <motor> (tipus de motor, reducció i constant de parell kt, que
+es fa servir per passar parells a corrents), <friction> (fricció de cada articulació)
+i <gravity>.
+-->
+<robot name="cobot">
+
+  <link name="world" />
+  <joint name="world_to_base" type="fixed">
+    <parent link="world" />
+    <child link="base_link" />
+    <origin xyz="0 0 0" rpy="0 0 0" />
+  </joint>
+
+  <link name="base_link">
+    <visual>
+      <origin xyz="0 0 0" rpy="0 0 0" />
+      <geometry><mesh filename="meshes/base_link.STL" /></geometry>
+      <material name=""><color rgba="0.8 0.8 0.8 1" /></material>
+    </visual>
+
+    <inertial>
+      <origin xyz="0 0 0" rpy="0 0 0"/>
+      <mass value="0"/>
+      <inertia ixx="0" iyy="0" izz="0" ixy="0" ixz="0" iyz="0"/>
+    </inertial>
+  </link>
+
+  <link name="arm1">
+    <visual>
+      <origin xyz="0 0 0" rpy="0 0 0" />
+      <geometry><mesh filename="meshes/arm1.STL" /></geometry>
+      <material name=""><color rgba="0.8 0.8 0.8 1" /></material>
+    </visual>
+
+    <inertial>
+      <origin xyz="0.00002 0.00508 0.06427" rpy="0 0 0"/>
+      <mass value="1.18610"/>
+      <inertia ixx="2.107185e-03" iyy="2.077276e-03" izz="2.393350e-04" ixy="-1.700000e-07" ixz="1.300000e-07" iyz="2.345680e-04"/>
+    </inertial>
+  </link>
+
+  <joint name="j1" type="revolute">
+    <origin xyz="0.0 0.0 0.0098" rpy="0 0 0" />
+    <parent link="base_link" />
+    <child link="arm1" />
+    <axis xyz="0 0 1" />
+    <limit lower="-3.1416" upper="3.1416" />
+  </joint>
+
+  <link name="arm2">
+    <visual>
+      <origin xyz="0 0 0" rpy="0 0 0" />
+      <geometry><mesh filename="meshes/arm2.STL" /></geometry>
+      <material name=""><color rgba="0.8 0.8 0.8 1" /></material>
+    </visual>
+
+    <inertial>
+      <origin xyz="0.00000 0.00606 0.06000" rpy="0 0 0"/>
+      <mass value="0.10453"/>
+      <inertia ixx="2.344260e-04" iyy="2.560720e-04" izz="2.407600e-05" ixy="0.000000e+00" ixz="0.000000e+00" iyz="0.000000e+00"/>
+    </inertial>
+  </link>
+
+  <joint name="j2" type="revolute">
+    <origin xyz="0 0.035 0.1049" rpy="0 0 0" />
+    <parent link="arm1" />
+    <child link="arm2" />
+    <axis xyz="0 1 0" />
+    <limit lower="-3.1416" upper="3.1416" />
+  </joint>
+
+  <link name="arm3">
+    <visual>
+      <origin xyz="0 0 0" rpy="0 0 0" />
+      <geometry><mesh filename="meshes/arm3.STL" /></geometry>
+      <material name=""><color rgba="0.8 0.8 0.8 1" /></material>
+    </visual>
+
+    <inertial>
+      <origin xyz="0.00163 -0.02839 0.01695" rpy="0 0 0"/>
+      <mass value="0.87911"/>
+      <inertia ixx="7.074060e-04" iyy="6.839500e-04" izz="1.645790e-04" ixy="-7.809000e-06" ixz="4.734300e-05" iyz="-8.915700e-05"/>
+    </inertial>
+  </link>
+
+  <joint name="j3" type="revolute">
+    <origin xyz="0.0 0.0 0.12" rpy="0 0 0" />
+    <parent link="arm2" />
+    <child link="arm3" />
+    <axis xyz="0 1 0" />
+    <limit lower="-3.1416" upper="3.1416" />
+  </joint>
+
+  <link name="arm4">
+    <visual>
+      <origin xyz="0 0 0" rpy="3.1416 0 0" />
+      <geometry><mesh filename="meshes/arm4.STL" /></geometry>
+      <material name=""><color rgba="0.8 0.8 0.8 1" /></material>
+    </visual>
+
+    <inertial>
+      <origin xyz="0.04230 -0.00431 -0.00003" rpy="0 0 0"/>
+      <mass value="0.30178"/>
+      <inertia ixx="3.770400e-05" iyy="5.780400e-05" izz="6.233700e-05" ixy="-3.616000e-06" ixz="-3.100000e-08" iyz="-7.000000e-09"/>
+    </inertial>
+  </link>
+
+  <joint name="j4" type="revolute">
+    <origin xyz="0.02765 -0.034375 0.0537" rpy="0 0 0" />
+    <parent link="arm3" />
+    <child link="arm4" />
+    <axis xyz="1 0 0" />
+    <limit lower="-3.1416" upper="3.1416" />
+  </joint>
+
+  <link name="arm5">
+    <visual>
+      <origin xyz="0 0 0" rpy="0 0 0" />
+      <geometry><mesh filename="meshes/arm5.STL" /></geometry>
+      <material name=""><color rgba="0.8 0.8 0.8 1" /></material>
+    </visual>
+
+    <inertial>
+      <origin xyz="0.06306 -0.02194 -0.00009" rpy="0 0 0"/>
+      <mass value="0.30859"/>
+      <inertia ixx="6.213200e-05" iyy="1.015300e-04" izz="1.345630e-04" ixy="-4.244400e-05" ixz="-7.400000e-08" iyz="1.350000e-07"/>
+    </inertial>
+  </link>
+
+  <joint name="j5" type="revolute">
+    <origin xyz="0.045 0.02755 0.0" rpy="0 1.5708 0" />
+    <parent link="arm4" />
+    <child link="arm5" />
+    <axis xyz="0 1 0" />
+    <limit lower="-3.1416" upper="3.1416" />
+  </joint>
+
+  <link name="capcal">
+    <visual>
+      <origin xyz="0 0 0" rpy="0 0 0" />
+      <geometry><mesh filename="meshes/capcal.STL" /></geometry>
+      <material name=""><color rgba="0.8 0.8 0.8 1" /></material>
+    </visual>
+
+    <inertial>
+      <origin xyz="0.00964 0.00000 0.00000" rpy="0 0 0"/>
+      <mass value="0.03163"/>
+      <inertia ixx="3.882000e-06" iyy="4.629000e-06" izz="4.629000e-06" ixy="0.000000e+00" ixz="0.000000e+00" iyz="0.000000e+00"/>
+    </inertial>
+  </link>
+
+  <joint name="j6" type="revolute">
+    <origin xyz="0.08955 -0.0265 0.0" rpy="0 0 0" />
+    <parent link="arm5" />
+    <child link="capcal" />
+    <axis xyz="1 0 0" />
+    <limit lower="-3.1416" upper="3.1416" />
+  </joint>
+
+  <link name="tcp_link"/>
+  <joint name="tcp_joint" type="fixed">
+    <origin xyz="0.04240 0 0" rpy="0 0 0" />
+    <parent link="capcal" />
+    <child link="tcp_link" />
+  </joint>
+
+
+  <!-- kt (N·m/A): 5,0 a tots els motors, valor triat provant el robot en mode hand-guide (amb
+       3,39 i menys compensava massa gravetat, amb 10 no es notava). Només J2 té fricció (2,42). -->
+  <motor joint="j1" type="TA-52" gear_ratio="101" kt="5.0"/>
+  <motor joint="j2" type="TA-52" gear_ratio="101" kt="5.0"/>
+  <motor joint="j3" type="TA-52" gear_ratio="101" kt="5.0"/>
+  <motor joint="j4" type="TA-40" gear_ratio="101" kt="5.0"/>
+  <motor joint="j5" type="TA-40" gear_ratio="101" kt="5.0"/>
+  <motor joint="j6" type="TA-40" gear_ratio="51"  kt="5.0"/>
+
+  <friction joint="j1" torque_Nm="0.0"/>
+  <friction joint="j2" torque_Nm="2.42"/>
+  <friction joint="j3" torque_Nm="0.0"/>
+  <friction joint="j4" torque_Nm="0.0"/>
+  <friction joint="j5" torque_Nm="0.0"/>
+  <friction joint="j6" torque_Nm="0.0"/>
+
+  <gravity xyz="0 0 -9.81"/>
+
+</robot>
