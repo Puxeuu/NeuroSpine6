@@ -1,0 +1,14 @@
+Codi original de SitoDrive
+
+Aquests quatre fitxers són la biblioteca en C++ que el fabricant dels actuadors (SitoDrive) dona per parlar-hi pel port sèrie:
+
+  motor_control.h / motor_control.cpp
+  multi_motor_control.h / multi_motor_control.cpp
+
+Estan tal com els va publicar el fabricant, sense cap canvi, tampoc als errors que hi ha. No formen part del programa de NeuroSpine6 
+i no es compilen amb ell. Són aquí només com a referència, per poder comparar-los amb el codi propi del projecte (ventuno/motor_daemon.cpp i src/hardware/).
+
+Font: https://github.com/Sito-Drive/SDK, directori TA_CAN/C++/Linux (consultat el 7 de novembre de 2026).
+La web del fabricant és https://www.sitodrive.com/en/.
+El repositori no porta cap fitxer de llicència, així que no s'indica cap llicència d'ús.
+Els fitxers són una versió anterior a l'actual del repositori: motor_control.h i multi_motor_control.h són idèntics als actuals, però a motor_control.cpp i multi_motor_control.cpp el parell KP/KD de write_mit s'anomena aquí KP/KI.

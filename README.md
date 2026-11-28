@@ -241,6 +241,7 @@ mesurar abans de moure'l.
 | `src/` | Cinemàtica, control, col·lisions, dinàmica, motors i planificació. |
 | `scripts/` | L'aplicació: visor del robot, finestra, pantalles i panells. |
 | `ventuno/` | El que corre al Ventuno (pont als motors i al mando). |
+| `sitodrive/` | Documentació i models dels actuadors (del fabricant). |
 | `arduino/` | Programa de l'Arduino del mando. |
 | `planols/` | Plànols mecànics en PDF del braç i del controlador mestre. |
 
@@ -252,11 +253,13 @@ a `LLEGEIXME.txt`.
 A [`planols/`](planols/) hi ha els plànols del braç (D.1) i del controlador mestre
 (D.2), sense signar. S'han generat amb Claude Code a partir dels models 3D de
 SolidWorks i els ha revisat l'autor; abans de fabricar cap peça, comprova les cotes.
-Els plànols dels actuadors (D.1.1 i D.1.2) són del fabricant i no s'hi inclouen.
+Els plànols dels actuadors (D.1.1 i D.1.2) són de SitoDrive.
 
 ## Llicència i crèdits
 
-Codi: MIT (vegeu `LICENSE`).
+Codi: MIT (vegeu `LICENSE`). El material de SitoDrive (`sitodrive/`,
+`ventuno/sitodrive_original/` i els plànols D.1.1 i D.1.2) és del fabricant i no
+està cobert per aquesta llicència.
 
 El TAC de les dades és *Scolio* (núm. 58776) d'[embodi3D](https://www.embodi3d.com),
 anonimitzat, amb llicència Creative Commons Reconeixement (CC BY). Les malles de la

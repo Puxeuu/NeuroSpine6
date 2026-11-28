@@ -1,0 +1,3 @@
+Documentació dels actuadors SitoDrive (https://www.sitodrive.com i https://github.com/Sito-Drive/SDK).
+Els plànols, models STEP i documents del fabricant són de SitoDrive: no estan coberts per la
+llicència MIT d'aquest repositori. Resum_Comandes_Sitodrive.docx és un resum propi del protocol.

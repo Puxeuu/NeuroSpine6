@@ -12,4 +12,4 @@ __pycache__/
 *.step
 *.3mf
 data/preferences.json
-ventuno/sitodrive_original/
+!sitodrive/*.step
